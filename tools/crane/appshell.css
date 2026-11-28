@@ -1,0 +1,141 @@
+/* KONYLOG TOOLS — ラフター吊り荷計算：アプリ表示（スマホ・タブレット）
+   html に .app が付いているときだけ効く（ストアのアプリ・ホーム画面に追加・?app=1）。ふつうのWeb表示は style.css のまま。 */
+html.app {
+  --appbar-h: 54px; --tab-h: 58px; --verdict-h: 64px;
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
+}
+html.app body {
+  padding: calc(var(--appbar-h) + var(--sat)) var(--sar) calc(var(--tab-h) + var(--verdict-h) + var(--sab)) var(--sal);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+html.app .topbar, html.app .hero, html.app .foot { display: none; }
+html.app .wrap { padding: 12px 10px 20px; gap: 12px; }
+html.app .card { padding: 12px; }
+html.app .sec-head { margin-bottom: 8px; }
+html.app .sec-head h2 { font-size: 18px; }
+
+/* タブ：いま選んでいる画面の部分だけ見せる */
+html.app:not([data-tab="cond"]) [data-pane="cond"],
+html.app:not([data-tab="fig"]) [data-pane="fig"],
+html.app:not([data-tab="res"]) [data-pane="res"],
+html.app:not([data-tab="tbl"]) [data-pane="tbl"],
+html.app:not([data-tab="more"]) [data-pane="more"] { display: none !important; }
+
+/* 押す所を指の大きさに */
+html.app .seg button, html.app .chips button { min-height: 44px; padding: 8px 14px; font-size: 14px; }
+html.app .seg.small button { min-height: 40px; }
+html.app .quick-dir button { min-height: 44px; padding: 8px 12px; font-size: 13px; }
+html.app .check { min-height: 44px; }
+html.app .check input { width: 22px; height: 22px; flex: none; }
+html.app .cond-grid { grid-template-columns: 1fr; }
+/* 条件の画面は、現場でいちばん変える数字（作業半径・吊り荷）を先頭に出す。並びを入れ替えるだけで、中身は同じ */
+html.app #cond { display: flex; flex-direction: column; }
+html.app #cond > .sec-head { order: 0; }
+html.app #cond > .inputs { order: 1; margin-top: 2px; }
+html.app #cond > .quick-dir { order: 2; }
+html.app #cond > .cond-grid { order: 3; margin-top: 8px; }
+html.app #cond > .sf-row { order: 4; }
+html.app .inputs { grid-template-columns: 1fr 1fr; gap: 8px; }
+html.app .inputs .field.has-stp { grid-column: 1 / -1; order: -1; }
+html.app .field { min-height: 50px; }
+html.app .field span { font-size: 12px; }
+html.app .field.has-stp span { min-width: 98px; }
+html.app .field input { font-size: 20px; text-align: center; padding: 8px 4px; }
+html.app .field em { min-width: 28px; text-align: center; padding: 0 4px; }
+html.app .sf-field input { text-align: left; padding-left: 10px; min-width: 84px; }
+.stp { flex: none; width: 54px; align-self: stretch; border: 0; background: var(--sand-d); color: var(--ink); font: 900 24px/1 var(--mono); cursor: pointer; padding: 0; }
+.stp.minus { border-right: 2px solid var(--ink); }
+.stp.plus { border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); }
+.stp:active { background: var(--tq-l); }
+html.app .view { padding: 8px; }
+html.app .view-head h3 { font-size: 20px; }
+html.app .table-wrap { max-height: none; }
+
+/* 上のバー */
+.app-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: calc(var(--appbar-h) + var(--sat));
+  padding: var(--sat) calc(6px + var(--sar)) 0 calc(6px + var(--sal)); background: var(--ink); color: var(--sand);
+  display: flex; align-items: center; gap: 4px; }
+.app-model { flex: 1; min-width: 0; height: var(--appbar-h); display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 0 8px; cursor: pointer; }
+.app-model .am-sub { font: 700 10px/1.2 var(--mono); color: #9FDDEA; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-model .am-name { font-weight: 900; font-size: 19px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-model .am-name::after { content: "▾"; margin-left: 6px; font-size: 13px; color: var(--tq); }
+.app-model[aria-expanded="true"] .am-name::after { content: "▴"; }
+.app-act { flex: none; width: 52px; height: var(--appbar-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: none; border: 0; color: inherit; font: 700 10px/1 "Noto Sans JP", sans-serif; cursor: pointer; padding: 0; }
+.app-act svg, .app-tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.app-act:active, .app-model:active { color: var(--tq); }
+
+/* 判定バー */
+.app-verdict { position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h) + var(--sab)); z-index: 45; height: var(--verdict-h); width: 100%;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+  padding: 0 calc(12px + var(--sar)) 0 calc(12px + var(--sal)); border: 0; border-top: 3px solid var(--ink); border-bottom: 2px solid var(--ink);
+  background: var(--ink); color: var(--white); font: inherit; text-align: left; cursor: pointer; }
+.app-verdict .v-pct { font: 400 40px/1 var(--bebas); letter-spacing: .02em; white-space: nowrap; }
+.app-verdict .v-msg { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.app-verdict .v-msg b { font-weight: 900; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-verdict .v-msg small { font-size: 11px; font-weight: 500; opacity: .92; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.app-verdict .v-side { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; white-space: nowrap; }
+.app-verdict .v-side small { font: 700 10px var(--mono); opacity: .92; }
+.app-verdict .v-side b { font: 700 19px var(--mono); }
+.app-verdict.ok { background: var(--ok); }
+.app-verdict.caution { background: #FFD21F; color: var(--ink); }
+.app-verdict.warn { background: var(--warn); }
+.app-verdict.ng { background: var(--ng); }
+
+/* 下のタブ */
+.app-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 46; height: calc(var(--tab-h) + var(--sab));
+  padding: 0 var(--sar) var(--sab) var(--sal); background: var(--white); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.app-tabs button { border: 0; background: none; color: var(--muted); font: 700 11px/1 "Noto Sans JP", sans-serif; cursor: pointer; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.app-tabs button[aria-selected="true"] { color: var(--ink); background: var(--tq-l); box-shadow: inset 0 4px 0 var(--tq); }
+html.app.kb .app-tabs { display: none; }
+html.app.kb .app-verdict { bottom: 0; }
+
+/* 機種を選ぶ画面（上のバーから開く） */
+html.app #pick { display: none; }
+html.app.pick-open #pick { display: block; position: fixed; z-index: 48; left: 0; right: 0; bottom: 0; top: calc(var(--appbar-h) + var(--sat));
+  overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0; border-width: 0; box-shadow: none;
+  padding: 14px calc(12px + var(--sar)) calc(28px + var(--sab)) calc(12px + var(--sal)); }
+html.app.pick-open { overflow: hidden; }
+html.app.pick-open .app-verdict, html.app.pick-open .app-tabs { display: none; }
+.app-close { margin-left: auto; font: 700 13px "Noto Sans JP", sans-serif; background: var(--white); color: var(--ink); border: 2px solid var(--ink);
+  box-shadow: var(--shadow-sm); padding: 6px 14px; min-height: 40px; cursor: pointer; }
+
+/* 保存した条件 */
+.app-saved { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.app-saved li { display: grid; grid-template-columns: minmax(0, 1fr) auto; border: 2px solid var(--ink); background: var(--white); box-shadow: var(--shadow-sm); }
+.sv-load { text-align: left; background: none; border: 0; padding: 10px 12px; font: inherit; color: var(--ink); cursor: pointer; min-width: 0; }
+.sv-load:active { background: var(--tq-l); }
+.sv-name { display: block; font-weight: 900; font-size: 15px; line-height: 1.35; }
+.sv-line { display: block; font: 500 11px/1.5 var(--mono); color: var(--ink-2); margin: 2px 0 0; overflow-wrap: anywhere; }
+.sv-del { width: 50px; border: 0; border-left: 2px solid var(--ink); background: var(--sand-d); color: var(--ink); font: 700 20px/1 var(--mono); cursor: pointer; }
+
+/* 窓と知らせ */
+.app-modal { position: fixed; inset: 0; z-index: 60; background: rgba(30, 34, 41, .6); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.app-modal .box { width: min(440px, 100%); max-height: 100%; overflow: auto; background: var(--white); border: 3px solid var(--ink); box-shadow: var(--shadow-lg); padding: 16px; }
+.app-modal h2 { margin: 0 0 10px; font-size: 18px; font-weight: 900; }
+.app-modal input[type="text"] { width: 100%; font: 700 17px "Noto Sans JP", sans-serif; color: var(--ink); border: 2px solid var(--ink); background: var(--white); padding: 10px; margin: 10px 0 4px; }
+.app-modal .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.app-modal .btns button { font: 900 14px "Noto Sans JP", sans-serif; min-height: 44px; padding: 8px 18px; border: 2px solid var(--ink); background: var(--white); color: var(--ink); box-shadow: var(--shadow-sm); cursor: pointer; }
+.app-modal .btns button.primary { background: var(--ink); color: var(--white); box-shadow: 3px 3px 0 var(--tq); }
+.app-toast { position: fixed; left: 50%; bottom: calc(var(--tab-h) + var(--verdict-h) + var(--sab) + 12px); z-index: 70; transform: translate(-50%, 12px);
+  max-width: calc(100% - 32px); background: var(--ink); color: var(--white); font-size: 13px; font-weight: 700; padding: 10px 14px; border: 2px solid var(--white);
+  opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
+.app-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 横に広い画面（iPad など）：左に条件をいつも出し、右をタブで切り替える */
+@media (min-width: 900px) {
+  html.app .wrap { max-width: none; display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); column-gap: 16px; row-gap: 0; align-items: start; padding: 14px 14px 20px; }
+  html.app .wrap > * { grid-column: 2; margin-bottom: 14px; }
+  html.app .wrap > #cond { display: flex !important; grid-column: 1; grid-row: 1 / span 40; position: sticky; top: calc(var(--appbar-h) + var(--sat) + 14px);
+    max-height: calc(100vh - var(--appbar-h) - var(--sat) - var(--tab-h) - var(--verdict-h) - var(--sab) - 28px); overflow-y: auto; margin-bottom: 0; }
+  html.app .app-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html.app .app-tabs button[data-tab="cond"] { display: none; }
+  html.app .app-tabs button { flex-direction: row; gap: 8px; font-size: 13px; }
+  html.app .app-verdict .v-msg small { font-size: 12px; }
+}
+@media (min-width: 900px) and (max-width: 1279px) {
+  html.app .views, html.app .result { grid-template-columns: 1fr; }
+}

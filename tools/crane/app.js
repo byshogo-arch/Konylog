@@ -629,7 +629,7 @@
     const m = st.m, svg = $('sideSvg');
     const g = geom(m);
     // narrow screens: smaller drawing so the labels stay readable after scaling
-    const narrow = (svg.clientWidth || 640) < 520;
+    const narrow = (svg.clientWidth || Math.min(640, window.innerWidth - 48)) < 520; // 隠れている間（アプリ表示の別タブ）は幅が 0 なので、画面の幅から見積もる
     const W = narrow ? 460 : 640, H = narrow ? 380 : 430, padL = 34, padR = 14, padT = 12, padB = 30;
     const Lraw = res && res.L != null ? res.L : st.L;
     const Lcur = isFinite(Lraw) && Lraw > 0 ? Lraw : m.boom.min;
@@ -1674,6 +1674,32 @@
     renderLearn(res);
     renderCompare();
     writeHash();
+    notify(res);
+  }
+
+  /** アプリ表示（appshell.js）に、いまの機種・条件・結果を知らせる。ふつうのWeb表示では誰も聞いていない。 */
+  function notify(res) {
+    try {
+      const m = st.m;
+      const idx = INDEX.find((x) => x.id === st.id) || {};
+      const so = isTire(st.ost) ? null : stateOf(m, st.ost);
+      const judged = !!res.ok && st.load != null;
+      document.dispatchEvent(new CustomEvent('crane:update', { detail: {
+        id: st.id, maker: MAKERS[m.maker] || m.maker, model: m.model, classTon: idx.classTon ?? '',
+        condText: [
+          isTire(st.ost) ? 'アウトリガ不使用' : `${so.label}${fmtL(so.width)}m`,
+          st.work === 'jib' ? `ジブ${fmtL(st.jib)}m・${st.off}°` : st.work === 'single' ? 'シングルトップ' : (res.L != null ? `ブーム${fmtL(res.L)}m` : 'ブーム作業'),
+        ].join('・'),
+        R: fmtM(st.R), slew: Math.round(st.slew),
+        ok: !!res.ok, reason: res.ok ? '' : (res.reason || 'この条件は性能表の範囲外です'),
+        cap: res.ok ? fmtT(res.cap) : null,
+        net: res.ok ? fmtT(res.sf < 1 ? res.netF : res.net) : null,
+        sf: res.ok ? res.sf : st.sf,
+        loadText: st.load != null ? fmtT(st.load) : null,
+        pct: judged ? Math.round(res.ratio * 100) : null,
+        judge: judged ? judgeOf(res.ratio) : null,
+      } }));
+    } catch (e) { /* 見せ方の都合で計算を止めない */ }
   }
 
   async function selectModel(id, keep) {
@@ -1802,9 +1828,13 @@
   try { mountAds(); } catch (e) { /* an ad must never break the calculator */ }
   // a pasted/shared link (hash) changes the whole state; our own updates use replaceState and do not fire this
   window.addEventListener('hashchange', () => {
+    // リンクにない項目（必要揚程・吊り荷）は「指定なし」。前の条件の値を引きずらない
+    st.H = null; st.load = null;
     readHash();
     if (st.id && INDEX.some((x) => x.id === st.id)) selectModel(st.id);
   });
+  // アプリ表示でタブを切り替えたとき・画面の向きが変わったときの描き直し
+  document.addEventListener('crane:refresh', () => { if (st.m) update(); });
   if (!INDEX.length) { $('result').textContent = 'データがありません'; return; }
   if (!st.id || !INDEX.some((x) => x.id === st.id)) st.id = (INDEX.find((x) => x.id === 'tadano-gr-250n-5') || INDEX[0]).id;
   // on phones start with the selected model's class so the list stays short ("全部" shows every model)

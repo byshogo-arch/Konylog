@@ -1,0 +1,17 @@
+{
+  "name": "ラフター吊り荷計算",
+  "short_name": "吊り荷計算",
+  "description": "ラフテレーンクレーン（ラフター）の定格総荷重表から、作業半径・ブーム長さ・アウトリガ張出ごとに何トン吊れるかを図で確認できる計算ツール。",
+  "lang": "ja",
+  "start_url": "./?app=1",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F0E8",
+  "theme_color": "#1E2229",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
