@@ -139,3 +139,24 @@ html.app.pick-open .app-verdict, html.app.pick-open .app-tabs { display: none; }
 @media (min-width: 900px) and (max-width: 1279px) {
   html.app .views, html.app .result { grid-template-columns: 1fr; }
 }
+
+/* 背の低い画面（スマホを横にしたとき）：上下のバーを薄くして、中身の見える高さを確保する */
+@media (max-height: 480px) {
+  html.app { --appbar-h: 42px; --tab-h: 40px; --verdict-h: 44px; }
+  html.app .app-model .am-sub, html.app .app-act span { display: none; }
+  html.app .app-model .am-name { font-size: 17px; }
+  html.app .app-tabs button { flex-direction: row; gap: 6px; font-size: 12px; }
+  html.app .app-tabs svg { width: 20px; height: 20px; }
+  html.app .app-verdict { grid-template-columns: auto minmax(0, 1fr) auto; }
+  html.app .app-verdict .v-pct { font-size: 30px; }
+  html.app .app-verdict .v-msg { flex-direction: row; align-items: baseline; gap: 10px; }
+  html.app .app-verdict .v-msg small { -webkit-line-clamp: 1; }
+  html.app .app-verdict .v-side { flex-direction: row; align-items: baseline; gap: 6px; }
+}
+
+/* 幅の狭いスマホ（360px以下）：数字の欄が切れないように、欄を1列にして＋／−を少し細くする */
+@media (max-width: 360px) {
+  html.app .inputs { grid-template-columns: 1fr; }
+  html.app .field.has-stp span { min-width: 0; }
+  html.app .stp { width: 46px; }
+}
