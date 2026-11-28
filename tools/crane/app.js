@@ -84,6 +84,9 @@
     parts: null, // 巻掛本数（表が巻掛本数ごとに分かれている機種のみ）
   };
   const SF_KEY = 'konylog-crane-sf';
+  // Upper bounds for 作業半径 / 必要揚程 from typing or a shared link: the figures scale to these values,
+  // so an absurd number would shrink the crane to nothing (or freeze the page drawing grid lines).
+  const R_MAX = 120, H_MAX = 120;
   try { const v = parseFloat(localStorage.getItem(SF_KEY)); if (v > 0 && v <= 1) st.sf = v; } catch (e) { /* storage unavailable */ }
 
   function readHash() {
@@ -97,9 +100,9 @@
     if (g('j')) st.jib = num(g('j'));
     if (g('of')) st.off = num(g('of'));
     if (g('jl')) st.jibL = num(g('jl'));
-    if (g('R')) st.R = num(g('R')) ?? st.R;
+    if (g('R')) { const v = num(g('R')); if (v != null && v >= 0) st.R = Math.min(v, R_MAX); }
     if (g('s')) st.slew = norm360(num(g('s')) ?? 0);
-    if (g('H')) st.H = num(g('H'));
+    if (g('H')) { const v = num(g('H')); st.H = v != null && v > 0 ? Math.min(v, H_MAX) : null; }
     if (g('ld')) st.load = num(g('ld'));
     if (g('sl')) st.sling = num(g('sl')) ?? st.sling;
     st.autoL = g('a') === '1';
@@ -619,6 +622,9 @@
 
   // ---------- rendering: side view ----------
   let sideMap = null;
+  // While a figure is being dragged its scale is frozen (set on pointerdown, cleared on release): the extents
+  // follow the boom length / radius / height, so refitting mid-drag moved the point away from under the pointer.
+  let sideLock = null, topLock = null;
   function renderSide(res) {
     const m = st.m, svg = $('sideSvg');
     const g = geom(m);
@@ -629,13 +635,14 @@
     const Lcur = isFinite(Lraw) && Lraw > 0 ? Lraw : m.boom.min;
     const Jcur = st.work === 'jib' ? (st.jib || 0) : 0;
     const reach = g.footX + Lcur + Jcur;
-    const reachX = Math.max(reach + 2, st.R + 3, 12);
-    const reachY = Math.max(g.footY + Lcur + Jcur + 1.5, (st.H || 0) + 3, 10);
+    let reachX = Math.max(reach + 2, st.R + 3, 12);
+    let reachY = Math.max(g.footY + Lcur + Jcur + 1.5, (st.H || 0) + 3, 10);
+    if (sideLock) ({ reachX, reachY } = sideLock);
     const { len, wid } = vehicleDims(m);
     const xmin = -(Math.max(len / 2, 4) + 1), xmax = reachX + 1.5;
     const sc = Math.min((W - padL - padR) / (xmax - xmin), (H - padT - padB) / reachY);
     const X = (x) => padL + (x - xmin) * sc, Y = (y) => H - padB - y * sc;
-    sideMap = { inv: (px, py) => ({ x: (px - padL) / sc + xmin, y: (H - padB - py) / sc }), X, Y };
+    sideMap = { inv: (px, py) => ({ x: (px - padL) / sc + xmin, y: (H - padB - py) / sc }), X, Y, reachX, reachY };
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.replaceChildren();
     // grid
@@ -768,10 +775,11 @@
     const tire = isTire(st.ost);
     const so = tire ? null : stateOf(m, st.ost);
     const reachHere = maxReach(m, params()) || 0;
-    const E = Math.max(len / 2 + 2.5, (so ? so.width : wid) / 2 + 2, st.R + 2.5, Math.min(reachHere + 1.5, st.R * 1.6 + 6), 9);
+    let E = Math.max(len / 2 + 2.5, (so ? so.width : wid) / 2 + 2, st.R + 2.5, Math.min(reachHere + 1.5, st.R * 1.6 + 6), 9);
+    if (topLock) E = topLock.E;
     const sc = (c - 12) / E;
     const P = (fwd, right) => [c + right * sc, c - fwd * sc];
-    topMap = { c, sc };
+    topMap = { c, sc, E };
     svg.setAttribute('viewBox', `0 0 ${Wd} ${Hd}`);
     svg.replaceChildren();
     // zones
@@ -1347,10 +1355,50 @@
     reachCache.set(key, best);
     return best;
   }
+  /** Dragging stops at the largest radius this set-up can lift. Where the set-up has no chart value at all
+   *  (e.g. ジブ on an outrigger width that does not allow it) it stops at the boom's geometric reach instead:
+   *  the figures scale with st.R, so an unbounded radius makes the drag run away. */
   function clampToReach(slew) {
-    const mr = maxReach(st.m, { ...params(), slew });
-    if (mr != null && st.R > mr) { st.R = mr; return true; }
+    const m = st.m, p = { ...params(), slew };
+    let mr = maxReach(m, p);
+    if (mr == null) {
+      const r = evaluate(m, p);
+      const L = (r.L != null && isFinite(r.L) && r.L > 0 ? r.L : st.L) || m.boom.min;
+      mr = Math.max(0.5, Math.floor((geom(m).footX + L + (st.work === 'jib' ? (st.jib || 0) : 0)) * 10) / 10);
+    }
+    if (st.R > mr) { st.R = mr; return true; }
     return false;
+  }
+  /** Highest position (目安) the hook can reach at the current radius with the current set-up: where dragging
+   *  必要揚程 stops. Selected boom length (every length that can lift here with 自動ブーム長さ), jib tip for ジブ.
+   *  Never above what the result panel accepts, so stopping here raises no "届かない" warning. */
+  function liftLimit(m) {
+    const g = geom(m), p = params();
+    const amax = m.boom.angleMax || 80;
+    const boomTop = (L) => {
+      const ga = boomAngleFor(m, L, p.R);
+      return ga.angle == null ? null : g.footY + L * Math.sin(rad(Math.min(ga.angle, amax))) - g.allow;
+    };
+    let lim = null, Ldrawn = p.L;
+    if (p.work === 'jib') {
+      const r = evaluate(m, p);
+      if (r.L != null && isFinite(r.L) && r.L > 0) Ldrawn = r.L;
+      // boom angle from the chart/result when there is one, else from the figure's geometry
+      const th = r.angle != null && isFinite(r.angle) ? r.angle : jibGeomSolve(m, Ldrawn || m.boom.min, p.jib || 0, p.off || 0, p.R);
+      if (th != null) lim = jibTipY(m, { L: Ldrawn || m.boom.min, angle: th }) - 1;
+    } else {
+      if (st.autoL) {
+        for (const L of (isTire(p.ost) ? tireLengths(m) : boomLengths(m, p.mode, p.parts))) {
+          if (!evaluate(m, { ...p, L, load: null }).ok) continue;
+          const y = boomTop(L);
+          if (y != null && (lim == null || y > lim)) lim = y;
+        }
+      }
+      if (lim == null) lim = boomTop(p.L);
+    }
+    // the figure's geometry does not reach this radius: stop at the top of the drawn boom
+    if (lim == null || !isFinite(lim)) lim = g.footY + (Ldrawn || m.boom.min) + (p.work === 'jib' ? (p.jib || 0) : 0) - g.allow;
+    return clamp(Math.floor(lim * 10 + 1e-6) / 10, 0, H_MAX);
   }
 
   // ---------- compare all models ----------
@@ -1639,6 +1687,7 @@
       return;
     }
     tableSel = null;
+    sideLock = topLock = null;
     if (reachCache.size > 4000) reachCache.clear();
     pickDefaults(st.m);
     renderRoad();
@@ -1656,39 +1705,51 @@
   function bindInputs() {
     $('inSf').addEventListener('input', (e) => { const v = num(e.target.value); if (v != null && v > 0 && v <= 1) setSf(v); else if (e.target.value === '') setSf(1); });
     const onNum = (id, fn) => $(id).addEventListener('input', (e) => { fn(num(e.target.value)); if (st.m) update(); });
-    onNum('inR', (v) => { if (v != null && v >= 0) st.R = Math.min(v, 120); });
+    onNum('inR', (v) => { if (v != null && v >= 0) st.R = Math.min(v, R_MAX); });
     onNum('inSlew', (v) => { if (v != null) st.slew = norm360(v); });
-    onNum('inH', (v) => { st.H = v != null && v > 0 ? v : null; });
+    onNum('inH', (v) => { st.H = v != null && v > 0 ? Math.min(v, H_MAX) : null; });
     onNum('inLoad', (v) => { st.load = v != null && v >= 0 ? v : null; });
     onNum('inSling', (v) => { st.sling = v != null && v >= 0 ? v : 0; });
     $('autoL').addEventListener('change', (e) => { st.autoL = e.target.checked; update(); });
     $('jibMounted').addEventListener('change', (e) => { st.jibMounted = e.target.checked; update(); });
-    const drag = (svg, fn) => {
-      let active = false;
-      const pt = (e) => { const r = svg.getBoundingClientRect(); const vb = svg.viewBox.baseVal; return { x: ((e.clientX - r.left) / r.width) * vb.width, y: ((e.clientY - r.top) / r.height) * vb.height }; };
-      svg.addEventListener('pointerdown', (e) => { active = true; svg.setPointerCapture(e.pointerId); fn(pt(e), 'down'); });
-      svg.addEventListener('pointermove', (e) => { if (active) fn(pt(e), 'move'); });
-      const end = () => { active = false; };
-      svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
-    };
     let raf = 0;
     const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); }); };
+    // `lock(true)` freezes the figure's scale for the gesture; on release it is refitted.
+    const drag = (svg, fn, lock) => {
+      let active = false;
+      const pt = (e) => { const r = svg.getBoundingClientRect(); const vb = svg.viewBox.baseVal; return { x: ((e.clientX - r.left) / r.width) * vb.width, y: ((e.clientY - r.top) / r.height) * vb.height }; };
+      svg.addEventListener('pointerdown', (e) => {
+        active = true; lock(true);
+        try { svg.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
+        fn(pt(e), 'down');
+      });
+      svg.addEventListener('pointermove', (e) => { if (active) fn(pt(e), 'move'); });
+      const end = () => { if (!active) return; active = false; lock(false); if (st.m) schedule(); };
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(ev, end);
+      // also when the release happens elsewhere without capture, so the scale never stays frozen
+      for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, end);
+    };
     drag($('sideSvg'), (p) => {
       if (!sideMap || !st.m) return;
       const w = sideMap.inv(p.x, p.y);
-      st.R = Math.max(0.5, Math.round(w.x * 10) / 10);
+      if (!isFinite(w.x) || !isFinite(w.y)) return;
+      st.R = clamp(Math.round(w.x * 10) / 10, 0.5, R_MAX);
       clampToReach(st.slew); // stop at the largest radius this set-up can lift
-      st.H = w.y > 1.0 ? Math.round(w.y * 2) / 2 : null;
+      // 必要揚程 stops at the highest point the hook can reach there. Unbounded, the height axis grew with it,
+      // which moved the value under the pointer further up on the next move: the drag never stopped.
+      const hv = w.y > 1.0 ? Math.min(Math.round(w.y * 2) / 2, liftLimit(st.m)) : null;
+      st.H = hv != null && hv >= 0.5 ? hv : null;
       schedule();
-    });
+    }, (on) => { sideLock = on && sideMap ? { reachX: sideMap.reachX, reachY: sideMap.reachY } : null; });
     drag($('topSvg'), (p) => {
       if (!topMap || !st.m) return;
       const dx = p.x - topMap.c, dy = p.y - topMap.c;
       const r = Math.hypot(dx, dy) / topMap.sc;
+      if (!isFinite(r)) return;
       st.slew = norm360(Math.round(deg(Math.atan2(dx, -dy))));
-      if (r > 1) { st.R = Math.round(r * 10) / 10; clampToReach(st.slew); }
+      if (r > 1) { st.R = Math.min(Math.round(r * 10) / 10, R_MAX); clampToReach(st.slew); }
       schedule();
-    });
+    }, (on) => { topLock = on && topMap ? { E: topMap.E } : null; });
   }
 
   // ---------- ads (ads.js) ----------
