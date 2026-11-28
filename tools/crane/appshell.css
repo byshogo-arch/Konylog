@@ -112,6 +112,8 @@ html.app.pick-open .app-verdict, html.app.pick-open .app-tabs { display: none; }
 .sv-line { display: block; font: 500 11px/1.5 var(--mono); color: var(--ink-2); margin: 2px 0 0; overflow-wrap: anywhere; }
 .sv-del { width: 50px; border: 0; border-left: 2px solid var(--ink); background: var(--sand-d); color: var(--ink); font: 700 20px/1 var(--mono); cursor: pointer; }
 
+.app-install { font: 900 14px "Noto Sans JP", sans-serif; min-height: 44px; padding: 8px 18px; margin: 10px 0 2px; border: 2px solid var(--ink); background: var(--ink); color: var(--white); box-shadow: 3px 3px 0 var(--tq); cursor: pointer; }
+
 /* 窓と知らせ */
 .app-modal { position: fixed; inset: 0; z-index: 60; background: rgba(30, 34, 41, .6); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .app-modal .box { width: min(440px, 100%); max-height: 100%; overflow: auto; background: var(--white); border: 3px solid var(--ink); box-shadow: var(--shadow-lg); padding: 16px; }

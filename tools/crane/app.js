@@ -1822,7 +1822,8 @@
 
   // ---------- boot ----------
   // offline cache (network first). Only on https so local file:// use is unaffected.
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Not inside the store app (Capacitor): every file is already bundled there.
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
   readHash();
   bindInputs();
   try { mountAds(); } catch (e) { /* an ad must never break the calculator */ }

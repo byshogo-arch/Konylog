@@ -103,6 +103,28 @@
   const anchor = $('roadCard');
   if (anchor) anchor.before(savedCard, aboutCard);
 
+  // ホーム画面に置く案内（ブラウザで開いているときだけ。置いたあと・ストアのアプリでは出さない）
+  const standalone = navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (!isNative && !standalone && anchor) {
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const how = h('p', { class: 'hint' }, isIOS
+      ? 'Safari の共有ボタン（四角から上向きの矢印）→「ホーム画面に追加」で、アプリのように全画面で開けます。'
+      : 'ブラウザのメニュー（︙）→「ホーム画面に追加」または「アプリをインストール」で、アプリのように全画面で開けます。');
+    const installCard = h('section', { class: 'card', id: 'installCard', 'data-pane': 'more' },
+      h('div', { class: 'sec-head' }, h('h2', {}, 'ホーム画面に置く')),
+      how,
+      h('p', { class: 'hint' }, '電波のある所で一度開いておくと、全機種の性能表を端末に保存するので、電波のない現場でも使えます。'));
+    aboutCard.after(installCard);
+    // Android の Chrome などは、こちらから「追加しますか」を出せる
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      if (installCard.querySelector('.app-install')) return;
+      how.after(h('button', { type: 'button', class: 'app-install', onclick: () => { e.prompt(); } }, 'ホーム画面に追加する'));
+    });
+    window.addEventListener('appinstalled', () => installCard.remove());
+  }
+
   // ---------- タブ ----------
   function setTab(id, opts = {}) {
     if (wide.matches && id === 'cond') id = 'fig'; // 横に広い画面では条件を左にいつも出すので、条件だけのタブは要らない
@@ -259,18 +281,19 @@
   // ストアのアプリは中に全部入っているので要らない。
   let precached = false;
   function precache() {
-    if (precached || isNative) return;
+    if (precached || isNative || !('serviceWorker' in navigator)) return;
     precached = true;
-    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
     const ids = (window.CRANE_INDEX || []).map((x) => x.id);
     const stamp = `v1:${ids.length}`;
     if (store.get(PRECACHE_KEY, '') === stamp) return;
-    let i = 0;
+    let i = 0, waits = 0;
     const next = () => {
+      // はじめて開いたときは、保存係（sw.js）がこのページを受け持つまで少し待つ
+      if (!navigator.serviceWorker.controller) { if (waits++ < 30) setTimeout(next, 1000); return; }
       if (i >= ids.length) { store.set(PRECACHE_KEY, stamp); return; }
-      fetch(`data/models/${ids[i++]}.js`).then(() => setTimeout(next, 250), () => { /* 電波が切れたら、次に開いたときにやり直す */ });
+      fetch(`data/models/${ids[i++]}.js`).then(() => setTimeout(next, 200), () => { /* 電波が切れたら、次に開いたときにやり直す */ });
     };
-    setTimeout(next, 2500);
+    navigator.serviceWorker.ready.then(() => setTimeout(next, 1500), () => {});
   }
 
   // はじめて開いたとき：目安であることの確認
