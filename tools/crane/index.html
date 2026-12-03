@@ -14,6 +14,36 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1E2229">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="吊り荷計算">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <script>
+    // アプリ表示（ストアのアプリ・ホーム画面に追加したとき・URL に ?app=1）のときだけ html に .app を付ける。
+    // 付かなければ、ふつうのWeb表示のまま何も変わらない。描く前に決めるので、ここに直接書いている。
+    (function () {
+      try {
+        var d = document.documentElement, q = new URLSearchParams(location.search);
+        var on = q.get('app') === '1' || !!window.Capacitor || navigator.standalone === true ||
+          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        if (!on) return;
+        d.classList.add('app');
+        d.setAttribute('data-tab', 'cond');
+        var v = document.querySelector('meta[name="viewport"]');
+        if (v) v.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
+        // 前に見ていた機種と条件に戻す（リンクで条件が指定されているときは、そちらを優先）
+        if (!location.hash) {
+          var last = localStorage.getItem('konylog-crane-last');
+          if (last) history.replaceState(null, '', location.pathname + location.search + '#' + last);
+        }
+      } catch (e) { /* 判定できない端末では、ふつうのWeb表示のまま */ }
+    })();
+  </script>
+  <link rel="stylesheet" href="appshell.css">
 </head>
 <body>
   <div class="topbar">
@@ -156,6 +186,7 @@
 
   <script src="ads.js"></script>
   <script src="data/index.js"></script>
+  <script src="appshell.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

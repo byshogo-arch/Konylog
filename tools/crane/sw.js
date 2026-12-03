@@ -1,6 +1,7 @@
 // Offline support for the crane tool: network first (always fresh when online), cache fallback when offline.
-const CACHE = 'konylog-crane-v3';
-const CORE = ['./', './index.html', './style.css', './app.js', './ads.js', './data/index.js', './vendor/html2canvas.min.js', './vendor/jspdf.umd.min.js'];
+const CACHE = 'konylog-crane-v4';
+const CORE = ['./', './index.html', './style.css', './appshell.css', './app.js', './appshell.js', './ads.js', './data/index.js', './manifest.webmanifest',
+  './icons/icon-192.png', './icons/icon-512.png', './vendor/html2canvas.min.js', './vendor/jspdf.umd.min.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
